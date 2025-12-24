@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hayrettin Dövme - Nakavt!</title>
+    <style>
+        body {
+            background-color: #000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Impact', sans-serif;
+            color: white;
+            overflow: hidden;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* CAN BARI */
+        #health-container {
+            width: 80%;
+            max-width: 400px;
+            height: 25px;
+            background: #444;
+            border: 3px solid #fff;
+            border-radius: 15px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        #health-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to right, #ff0000, #00ff00);
+            transition: width 0.2s;
+        }
+
+        #score { font-size: 24px; color: #ffcc00; margin-bottom: 5px; }
+
+        #game-container {
+            position: relative;
+            width: 95vw;
+            max-width: 400px;
+            height: 60vh;
+            background: #111;
+            border: 5px solid #333;
+            border-radius: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        #hayrettin-wrapper {
+            position: relative;
+            width: 80%;
+            height: 80%;
+            transition: transform 0.05s ease-out, filter 0.3s;
+        }
+
+        #hayrettin-img {
+            width: 100%;
+            height: 100%;
+            background-image: url('https://i.ibb.co/9knTtqR0/hayrettin.png'); 
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            position: absolute;
+        }
+
+        #damage-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .fist {
+            position: absolute;
+            z-index: 20;
+            pointer-events: none;
+            display: none;
+            font-size: 80px;
+        }
+        .fist-left { left: -20px; bottom: 100px; transform: rotate(20deg); }
+        .fist-right { right: -20px; bottom: 100px; transform: rotate(-20deg); }
+        .fist-up { bottom: -20px; left: 50%; transform: translateX(-50%); }
+
+        /* VURUŞ ANİMASYONLARI */
+        .hit-left { transform: translateX(50px) rotate(10deg); }
+        .hit-right { transform: translateX(-50px) rotate(-10deg); }
+        .hit-up { transform: translateY(30px) scale(1.1); }
+
+        /* OYUN SONU EKRANI */
+        #game-over {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 100;
+            padding: 20px;
+        }
+        #game-over h1 { color: #ff0000; font-size: 28px; }
+        #restart-btn {
+            background: #00ff00;
+            color: #000;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(2px, 2px); }
+            100% { transform: translate(-2px, -2px); }
+        }
+        .shaking { animation: shake 0.1s infinite; }
+    </style>
+</head>
+<body>
+
+    <div id="score">TOPLAM HASAR: 0</div>
+    
+    <div id="health-container">
+        <div id="health-bar"></div>
+    </div>
+
+    <div id="game-container">
+        <div id="game-over">
+            <h1>Sevgilim Hayrettin'i tekrar dövmek ister misin?</h1>
+            <button id="restart-btn">Evet sinirim geçmedi</button>
+        </div>
+
+        <div id="hayrettin-wrapper">
+            <div id="hayrettin-img"></div>
+            <canvas id="damage-layer"></canvas>
+            
+            <div id="fist-l" class="fist fist-left">👊</div>
+            <div id="fist-r" class="fist fist-right">👊</div>
+            <div id="fist-u" class="fist fist-up">🥊</div>
+        </div>
+    </div>
+
+    <p style="color: #444; margin-top: 10px;">Ekrana dokun veya A, W, D tuşlarını kullan!</p>
+
+    <script>
+        const wrapper = document.getElementById('hayrettin-wrapper');
+        const container = document.getElementById('game-container');
+        const scoreEl = document.getElementById('score');
+        const healthBar = document.getElementById('health-bar');
+        const gameOverScreen = document.getElementById('game-over');
+        const restartBtn = document.getElementById('restart-btn');
+        const canvas = document.getElementById('damage-layer');
+        const ctx = canvas.getContext('2d');
+        
+        const fists = {
+            'left': document.getElementById('fist-l'),
+            'right': document.getElementById('fist-r'),
+            'up': document.getElementById('fist-u')
+        };
+
+        let points = 0;
+        let health = 100;
+        let isDead = false;
+
+        function resizeCanvas() {
+            canvas.width = wrapper.offsetWidth;
+            canvas.height = wrapper.offsetHeight;
+        }
+        window.addEventListener('load', resizeCanvas);
+
+        function addDamage(x, y) {
+            ctx.beginPath();
+            ctx.arc(x, y, 12 + Math.random()*10, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(60, 0, 80, 0.5)"; 
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(x+2, y+2, 4, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 0, 0, 0.8)";
+            ctx.fill();
+        }
+
+        function playAction(type) {
+            if(isDead) return;
+
+            points += 250;
+            health -= 2; // Her vuruşta %2 can gider
+            if(health <= 0) health = 0;
+
+            scoreEl.innerText = "TOPLAM HASAR: " + points;
+            healthBar.style.width = health + "%";
+
+            // Can azaldıkça karakter kızarır
+            wrapper.style.filter = `hue-rotate(-${(100-health)}deg) saturate(${(200-health)/100})`;
+
+            wrapper.className = '';
+            container.classList.remove('shaking');
+            Object.values(fists).forEach(f => f.style.display = 'none');
+
+            void wrapper.offsetWidth;
+
+            const w = canvas.width;
+            const h = canvas.height;
+
+            if(type === 'left') {
+                wrapper.classList.add('hit-left');
+                fists.left.style.display = 'block';
+                addDamage(w * 0.7, h * 0.4);
+            } else if(type === 'right') {
+                wrapper.classList.add('hit-right');
+                fists.right.style.display = 'block';
+                addDamage(w * 0.3, h * 0.4);
+            } else if(type === 'up') {
+                wrapper.classList.add('hit-up');
+                fists.up.style.display = 'block';
+                addDamage(w * 0.5, h * 0.5);
+            }
+
+            container.classList.add('shaking');
+            
+            if(health <= 0) {
+                isDead = true;
+                setTimeout(() => {
+                    gameOverScreen.style.display = 'flex';
+                }, 500);
+            }
+
+            setTimeout(() => {
+                container.classList.remove('shaking');
+                Object.values(fists).forEach(f => f.style.display = 'none');
+            }, 100);
+        }
+
+        // KONTROLLER
+        container.addEventListener('touchstart', (e) => {
+            if(e.target === restartBtn) return;
+            e.preventDefault();
+            const touchX = e.touches[0].clientX;
+            const screenWidth = window.innerWidth;
+            if (touchX < screenWidth * 0.35) playAction('left');
+            else if (touchX > screenWidth * 0.65) playAction('right');
+            else playAction('up');
+        }, {passive: false});
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if(k === 'a') playAction('left');
+            if(k === 'd') playAction('right');
+            if(k === 'w') playAction('up');
+        });
+
+        // RESTART
+        restartBtn.addEventListener('click', () => {
+            health = 100;
+            points = 0;
+            isDead = false;
+            healthBar.style.width = "100%";
+            scoreEl.innerText = "TOPLAM HASAR: 0";
+            gameOverScreen.style.display = 'none';
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            wrapper.style.filter = "none";
+        });
+    </script>
+</body>
+</html>
